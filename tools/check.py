@@ -8,7 +8,7 @@ from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 APPS = {
-    "bridge": ("MazdaHUD_1.5.0.apk", "200a76d07a57ba55406108a866201cd77601f77f6eec690600ba0559955d8ba5"),
+    "bridge": ("MazdaHUD_2.0.2a.apk", "603a185367c6e9b9abe550c319a25a72116d0668d6ba4a39600dff5ea76d4f2f"),
     "assistant": ("MazdaAssistant_0.6.0.apk", "ca20c1c79f8989e89be3550cf0c371518fef639807b0e08e3bd7f246be933f3f"),
 }
 PDF_HASH = "6679b37d4dde15fdcf989e04968ad08847bb59b87f4edbb47f69a6e6c78ce1e3"
@@ -27,6 +27,9 @@ def test_java(app):
     receiver = (src / "AmapAutoReceiver.java").read_text(encoding="utf-8")
     methods = []
     for name in ("int normalizeTurnIcon", "int[] toSimpleLanes", "int[] laneGroup"):
+        if app == "bridge" and name == "int normalizeTurnIcon":
+            methods.append("    private static int normalizeTurnIcon(int x){return Guidance.icon(x,300,false,false);}")
+            continue
         start = receiver.index("    private static " + name + "(")
         end = receiver.index("\n    }", start) + 6
         methods.append(receiver[start:end])
@@ -50,6 +53,8 @@ def test_java(app):
 }
 """, encoding="utf-8")
         sources = [src/"HudProtocol.java", src/"LatestFrameQueue.java", probe]
+        if app == "bridge":
+            sources.append(src/"Guidance.java")
         if app == "assistant":
             # Only the monotonic clock is stubbed for the vehicle parser.
             clock = Path(work) / "SystemClock.java"

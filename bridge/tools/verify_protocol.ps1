@@ -69,28 +69,17 @@ foreach ($required in @('0000ff02-0000-1000-8000-00805f9b34fb', '0000ffe2-0000-1
 if ($service.Contains('amap.requestCurrentInfo()')) {
     throw 'Bridge service must not request 10062 directly'
 }
-if ($service.Contains('ble.start()')) {
-    throw 'Bridge service must not start BLE before a valid AMap trigger'
+if (-not $service.Contains('ble.start()')) {
+    throw 'Service must initialize the idle listener'
+}
+if (!$service.Contains('ble.setGuidanceActive(value)') -or !$ble.Contains('if(!guiding())') -or !$service.Contains('ble.noteGuidance()')) {
+    throw 'BLE navigation gate or stale-session protection missing'
 }
 if (([regex]::Matches($receiver, 'requestCurrentInfo\(\)')).Count -ne 2) {
     throw '10062 must have exactly one declaration and one call from onTransportReady'
 }
-foreach ($trigger in @('onAmapScanTrigger(10001', 'onAmapScanTrigger(10019', 'onAmapScanTrigger(13012')) {
-    if (-not $receiver.Contains($trigger)) { throw "receiver missing scan trigger $trigger" }
-}
-foreach ($required in @('MAX_SCAN_ATTEMPTS = 12',
-                         'RETRY_DELAY_MS = 5_000L',
-                         'scanCycleActive',
-                         'scanAttempt >= MAX_SCAN_ATTEMPTS',
-                         'beginScanCycle()',
-                         'finishScanCycle(')) {
-    if (-not $ble.Contains($required)) { throw "BLE client missing finite scan-cycle marker: $required" }
-}
-foreach ($forbidden in @('AMAP_SCAN_DEBOUNCE_MS', 'RETRY_DELAYS_MS', 'void ensureConnection()')) {
-    if ($ble.Contains($forbidden)) { throw "BLE client still contains obsolete retry marker: $forbidden" }
-}
-foreach ($forbidden in @('periodicCheck', 'ble.ensureConnection()')) {
-    if ($service.Contains($forbidden)) { throw "Bridge service still contains periodic scan marker: $forbidden" }
+foreach ($required in @('adapter.getRemoteDevice(mac)', 'setDeviceAddress(mac)', 'writeFailures>=3', 'void reconnect()', 'void forget()', 'handler.postDelayed(retryRunnable,delay)')) {
+    if (-not $ble.Contains($required)) { throw "BLE recovery missing: $required" }
 }
 
 foreach ($required in @('LatestFrameQueue writes',

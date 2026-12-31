@@ -49,6 +49,15 @@ public final class FaqActivity extends Activity {
         scroll.setFillViewport(true);
         scroll.setBackgroundColor(PAGE_BG);
         scroll.setClipToPadding(false);
+        if(Build.VERSION.SDK_INT>=35){
+            // Keep the first card and final actions outside Android 15 system bars.
+            scroll.setOnApplyWindowInsetsListener((v,insets)->{
+                android.graphics.Insets bars=insets.getInsets(android.view.WindowInsets.Type.systemBars()
+                        | android.view.WindowInsets.Type.displayCutout());
+                v.setPadding(bars.left,bars.top,bars.right,bars.bottom);
+                return insets;
+            });
+        }
 
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
@@ -77,6 +86,14 @@ public final class FaqActivity extends Activity {
         navigation.addView(title, titleParams);
         content.addView(navigation);
 
+        content.addView(faqCard("如何使用原厂 SA0？",
+                "原厂保留拓展区三个开关关闭即可。保存并启用后，在同一安卓设备打开高德车机版开始导航。设置只在保存后生效。"));
+        content.addView(faqCard("为什么路线条只有蓝灰两色？",
+                "灰色表示已行驶，蓝色表示未知，绿、黄、红、深红依次表示畅通、缓行、拥堵、严重拥堵。高德路况短暂缺失时沿用上次颜色，满 25 秒没有有效更新才退回蓝灰。重新规划成功或在本应用关闭实时路况时清除旧颜色。"));
+        content.addView(faqCard("什么情况下会显示终点旗帜？",
+                "与 1.5 一样，高德发出终点动作时才转发旗帜。收到到达或结束状态后立即清屏。若高德没有提前发出终点动作，可能直接回到仪表盘。"));
+        content.addView(faqCard("时间、限速和车道如何显示？",
+                "剩余时间取整分钟，优先使用高德到达时刻，缺失时按手机本地时间和剩余秒数估算。没有限速就清空。超过六条时尽量保留推荐车道，箭头无法准确表达时清空并按设置提醒。请以道路实际标志为准。"));
         content.addView(faqCard(
                 "为什么保存后看不到运行界面？",
                 "保存后设置页会从安卓系统的最近任务中移除，但前台服务和通知仍会继续运行。需要修改设置时，可点击桌面图标或通知中的“设置”。"));
@@ -85,13 +102,15 @@ public final class FaqActivity extends Activity {
                 "请在安卓系统的应用启动或电池管理中允许自启动、关联启动和后台活动，并把马自达HUD的电池优化设为“不限制”。不同品牌手机的入口名称可能略有不同。"));
         content.addView(faqCard(
                 "为什么需要定位与附近设备权限？",
-                "Android 11 及更早版本把 BLE 扫描归入定位权限；Android 12 及更新版本改为“附近设备”蓝牙权限。应用不再读取 Wi-Fi 名称，也不会上传定位数据。"));
+                "Android 11 及更早版本把 BLE 扫描归入定位权限；Android 12 及更新版本改为“附近设备”蓝牙权限。Android 10 和 11 若只能在前台搜到 HUD，可按需授权后台搜索。应用不读取地理位置。"));
         content.addView(faqCard(
                 "为什么不再设置 CarLife 盒子的 Wi-Fi？",
-                "Jovi InCar 可通过系统管理的无线链路连接盒子，该链路不一定显示为普通 Wi-Fi 网络。本版本常驻监听高德广播，但仅在收到有效导航数据后启动 HUD 蓝牙，不读取 Wi-Fi，也不检测高德运行服务。"));
+                "Jovi InCar 可通过系统管理的无线链路连接盒子，该链路不一定显示为普通 Wi-Fi 网络。后台服务等待高德导航开始再连接 HUD，不读取 Wi-Fi，也不检测高德运行服务。"));
         content.addView(faqCard(
                 "HUD 是怎样扫描和重试的？",
-                "启用后台桥接后只监听高德广播，不会定时扫描。只有 10019 状态 8/10、有效 10001 诱导数据或有效 13012 车道数据会触发自动扫描；10019=116、普通状态和清除广播不会触发。收到有效广播且 HUD 未连接时立即开始一轮：每次扫描持续 15 秒，失败后固定等待 5 秒，单轮最多尝试 12 次；一轮进行期间的连续广播不会重置次数。12 次全部失败后停止扫描，下一条有效广播或点击“立即扫描”会重新获得 12 次机会。已有记忆地址时只接受该地址，没有记忆时识别 Sinjet、FAWMazda、ChanganMazda。只有实际扫描到目标后才连接，不会在 HUD 未广播时盲连。"));
+                "待命时不扫描。高德开始导航或收到有效引导后连接。首次按名称搜索，写入通道就绪后记住地址。下次先直连，失败后只扫描已记忆的设备。搜索最多 15 秒，失败后按 5、10、20、30 秒间隔继续，导航中断线会先等 1.5 秒尝试恢复。导航结束后取消未完成的连接和重试。连续 5 分钟没有新引导时暂停重试，等新引导再继续。"));
+        content.addView(faqCard("搜索、重新连接和忘记设备有什么区别？",
+                "未导航时也可手动连接，失败后不循环重试。搜索 HUD 会重新扫描，已连接时不打断。重新连接会断开旧连接再尝试。忘记设备会断开连接、关闭拓展功能，并暂停自动连接。换设备后请点搜索 HUD 或保存并启用。"));
         content.addView(faqCard(
                 "什么时候会向高德发送 10062？",
                 "服务启动和保存设置时都不会查询。只有 HUD 蓝牙连接、服务发现及写入通道全部准备成功后，应用才发送一次 10062，用于补取当前导航诱导数据。"));
@@ -100,10 +119,10 @@ public final class FaqActivity extends Activity {
                 "不会。高德短时间重复或快速改变诱导数据时，应用会在尚未写入的转向距离、道路名、摄像头、限速和车道帧中按类型只保留最新一帧。已经交给蓝牙系统的当前帧无法撤回，但随后会直接投送最新状态，不再把整串历史画面依次补完。普通非导航控制帧仍保持原有先后顺序。"));
         content.addView(faqCard(
                 "高德退出后为什么 HUD 蓝牙仍然连接？",
-                "这是本版本的预期行为。HUD 一旦连接成功会继续保持连接；高德结束导航时应用会清除 HUD 导航画面，但不会主动断开 HUD。HUD 已连接或正在连接时，后续导航广播也不会重复触发扫描。只有点击“结束后台运行”才会主动断开。"));
+                "这是本版本的预期行为。HUD 一旦连接成功会继续保持连接；高德结束导航时应用会清除 HUD 导航画面，但不会主动断开 HUD。空闲时如果断线，等下次导航再连接。HUD 已连接或正在连接时，后续导航广播也不会重复触发扫描。点击“结束后台运行”即可断开并停止重试。"));
         content.addView(faqCard(
                 "HUD 一直无法自动连接怎么办？",
-                "先确认车载助手或另一部手机没有占用 HUD 蓝牙，并确认 HUD 已通电且正在广播，再观察通知中的连接状态。仍无法恢复时，可返回设置页清除已记忆的 HUD 后重新扫描。"));
+                "先确认车载助手或另一部手机没有占用 HUD 蓝牙，并确认 HUD 已通电且正在广播，再观察通知中的连接状态。仍无法恢复时，先点“重新连接”，更换 HUD 再用“忘记设备”。"));
         content.addView(faqCard(
                 "日志会不会无限增长？",
                 "不会。日志最多保留 2 个文件，每个不超过 512 KiB。当前日志位于：\n" +

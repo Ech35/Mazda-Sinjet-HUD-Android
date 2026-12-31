@@ -5,7 +5,7 @@
 | 项目 | 轻量桥接 | 横屏仪表 |
 | --- | --- | --- |
 | 工程目录 | [bridge](../bridge/) | [assistant](../assistant/) |
-| 应用版本 / versionCode | 1.5.0 / 15 | 0.6.0 / 25 |
+| 应用版本 / versionCode | 2.0.2a / 23 | 0.6.0 / 25 |
 | applicationId | `cn.sinjet.hudbridge` | `com.apple.android.music` |
 | 启动入口 | `ConfigActivity` | `DashboardActivity` |
 | 共同设置 | Java 17，AGP 8.7.3，Gradle 8.10.2 | minSdk 23，compileSdk / targetSdk 35，两版相同 |
@@ -24,7 +24,18 @@ python tools/check.py
 
 Windows 还可以在 PowerShell 中分别执行 `.\bridge\tools\verify_protocol.ps1` 和 `.\assistant\tools\verify_protocol.ps1`，检查原有关键代码及资源。用 `JAVA_HOME` 指定 JDK。
 
+桥接 2.0.2a 另有两组脱离实机的回放检查。在 PowerShell 中执行以下命令。
+
+```powershell
+.\bridge\tools\verify_ble.ps1
+.\bridge\tools\verify_session.ps1
+```
+
+前者在模拟 Android API 30 和 35 下执行 144 项检查。后者运行 4,096 项检查，包含 2,000 条合成路线，首次运行会从 Maven Central 获取固定摘要的 JSON 测试依赖。两组测试都不操作真实蓝牙设备。
+
 ## 2　编译两款应用
+
+独立源码 ZIP 解压后直接打开项目，命令中省略 `-p bridge`。整仓用户按下文执行。
 
 安装 Android SDK Platform 35 及对应构建工具，配置 `ANDROID_HOME` 或在每个工程内设置自己的 `local.properties`。初次构建需要下载 Gradle 和 Android 插件依赖。仓库根目录附有 Gradle Wrapper，两套工程分别用 `-p` 指定。
 
@@ -37,7 +48,7 @@ macOS 或 Linux 将命令开头换成 `./gradlew`。Debug 输出位于对应工�
 
 ## 3　核对发布件
 
-从 [v0.2.0](https://github.com/Ech35/Mazda-Sinjet-HUD-Android/releases/tag/v0.2.0) 下载两个 APK，保留文件名放在同一目录。先完成上节的 Release 构建，再执行以下命令，`downloads` 换成实际目录。
+从 [v0.3.0](https://github.com/Ech35/Mazda-Sinjet-HUD-Android/releases/tag/v0.3.0) 下载 MazdaHUD_2.0.2a.apk，从 [v0.2.0](https://github.com/Ech35/Mazda-Sinjet-HUD-Android/releases/tag/v0.2.0) 下载 MazdaAssistant_0.6.0.apk，保留文件名放在同一目录。先完成上节的 Release 构建，再执行以下命令，`downloads` 换成实际目录。
 
 ```sh
 python tools/check.py --apk-dir downloads
@@ -51,7 +62,7 @@ python tools/check.py --apk-dir downloads
 | Debug 与未签名 Release | 编译通过 | 编译通过 |
 | 原件对比重建内容 | 9 项一致 | 113 项一致 |
 
-两个原件的签名证书 SHA-256 均为 `983f1db8b70222bb51585130c9c6cfd034ef8a8fd06c5f0e67380971bfc0eaf6`。完整文件校验见 [SHA256SUMS.txt](https://github.com/Ech35/Mazda-Sinjet-HUD-Android/releases/download/v0.2.0/SHA256SUMS.txt)。本次重建验证在 Windows、JDK 17、已缓存依赖的环境完成，没有新增实车测试。
+两个原件的签名证书 SHA-256 均为 `983f1db8b70222bb51585130c9c6cfd034ef8a8fd06c5f0e67380971bfc0eaf6`。完整文件校验见 [桥接版](https://github.com/Ech35/Mazda-Sinjet-HUD-Android/releases/download/v0.3.0/SHA256SUMS.txt) 和 [助手版](https://github.com/Ech35/Mazda-Sinjet-HUD-Android/releases/download/v0.2.0/SHA256SUMS.txt)。本次重建验证在 Windows、JDK 17、已缓存依赖的环境完成，没有新增实车测试。2.0.2a 的 Release Lint 报告为零错误、两项图标警告，涉及快捷开关矢量路径长度和启动图标留白。
 
 ## 4　定位功能
 

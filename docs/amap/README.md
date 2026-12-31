@@ -2,7 +2,7 @@
 
 **[打开 120 页《AmapAuto 标准广播协议》](AmapAuto-20180813.pdf) · [下载 PDF 原件](https://github.com/Ech35/Mazda-Sinjet-HUD-Android/releases/download/v0.2.0/AmapAuto-20180813.pdf)**
 
-[马自达 HUD 1.5.0](../../bridge/) 与 [马自达助手 0.6.0](../../assistant/) 共用这一份资料。原件来自 [a8257 社区存档](https://gitcode.com/Open-source-documentation-tutorial/a8257)，原文件名 `AmapAuto标准广播协议_20180813.pdf`。仓库内只改了文件名，保留[存档随附许可文本](LICENSE.txt)。日期取自文件名。这是历史接口资料，不保证所有高德版本或定制车机均支持，也不代表高德向本项目作了兼容背书。
+[马自达 HUD 2.0.2a](../../bridge/) 与 [马自达助手 0.6.0](../../assistant/) 共用这一份资料。原件来自 [a8257 社区存档](https://gitcode.com/Open-source-documentation-tutorial/a8257)，原文件名 `AmapAuto标准广播协议_20180813.pdf`。仓库内只改了文件名，保留[存档随附许可文本](LICENSE.txt)。日期取自文件名。这是历史接口资料，不保证所有高德版本或定制车机均支持，也不代表高德向本项目作了兼容背书。
 
 SHA-256 为 `6679b37d4dde15fdcf989e04968ad08847bb59b87f4edbb47f69a6e6c78ce1e3`。GitHub 如无法预览，可下载后在本地阅读。以下按 PDF 页码查找。
 
@@ -13,7 +13,7 @@ SHA-256 为 `6679b37d4dde15fdcf989e04968ad08847bb59b87f4edbb47f69a6e6c78ce1e3`�
 | 下一道路、转向、路段距离、限速与电子眼 `10001` | 49–59 | `handleNavigation`、`handleTurn` |
 | 主动取一次当前诱导 `10062` | 63–64 | `onTransportReady` |
 | 车道 JSON `13012` | 64–65 | `handleDriveWay`、`laneGroup` |
-| 路况条 `13011` | 65–66 | 助手 `handleDisplayTmc` |
+| 路况条 `13011` | 65–66 | 桥接 `TrafficParser` 与 `RouteSession`，助手 `handleDisplayTmc` |
 | `10016` 的历史定义 | 111–112 | 注意下文的差异 |
 | 车道图标附录 | 116–120 | [实际转换表与检查入口](../mapping.md) |
 
@@ -26,9 +26,12 @@ SHA-256 为 `6679b37d4dde15fdcf989e04968ad08847bb59b87f4edbb47f69a6e6c78ce1e3`�
 | `10019 / EXTRA_STATE` | 8、10 开始，9、11、12、39 结束。助手另用 37、38 区分日夜 | HUD 导航页、助手仪表 |
 | `10001` | `ICON` 和 `SEG_REMAIN_DIS` 是整数，距离按米。`NEXT_ROAD_NAME` 为字符串。电子眼读取 `CAMERA_TYPE / CAMERA_DIST / CAMERA_SPEED` | 两款都可发 HUD |
 | `13012 / EXTRA_DRIVE_WAY` | 外层是字符串，内部 `drive_way_info` 可为数组或数组字符串。按照数组原顺序处理 | 两款都发 HUD，助手另存仪表车道 |
-| `13011 / EXTRA_TMC_SEGMENT` | `total_distance`、`finish_distance` 和 `tmc_info` 数组中的 `tmc_status / tmc_segment_distance` | 仅助手导航仪表 |
+| `13011 / EXTRA_TMC_SEGMENT` | `total_distance`、`finish_distance` 和 `tmc_info` 数组中的 `tmc_status / tmc_segment_distance` | 桥接 HUD 路况条和助手导航仪表 |
+| `12103` | 桥接在导航中读取 `EXTRA_NAVI_REROUTE_RESULT`，成功后重置旧行程和颜色 | 桥接 HUD 路线更新 |
 | `60073` | 巡航解析 `lightsData` 数组的 `status / dir / countdown`，导航还读 `trafficLightStatus / dir / redLightCountDownSeconds` | 仅助手仪表，依赖实际地图数据 |
 | `10016` | 两款均调用 `clearLanes()`。助手保留横屏车道缓存 | 清 HUD 车道，不触发新扫描 |
+
+桥接 2.0.2a 还从 `10001` 读取 `ROUTE_ALL_DIS` 与 `ROUTE_REMAIN_DIS`（米）、`ROUTE_REMAIN_TIME`（秒）及 `ETA_TEXT`。全程进度不使用到下一路口的 `SEG_REMAIN_DIS`。等待导航时，单独收到 `13011` 或 `13012` 不启动连接。
 
 **两处容易踩坑的差异**
 

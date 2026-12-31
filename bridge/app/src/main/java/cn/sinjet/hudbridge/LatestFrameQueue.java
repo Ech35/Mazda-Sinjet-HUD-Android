@@ -50,7 +50,10 @@ final class LatestFrameQueue {
     private int removeCommand(int command) {
         int removed = 0;
         for (Iterator<Frame> it = pending.iterator(); it.hasNext();) {
-            if (it.next().command == command) {
+            Frame old=it.next();
+            // A reroute can queue STOP then START before the previous write
+            // completes. Preserve the STOP boundary so old HUD graphics clear.
+            if (old.command == command && !isNavigationStop(old.data)) {
                 it.remove();
                 removed++;
             }
@@ -73,7 +76,11 @@ final class LatestFrameQueue {
         if (frame.length < 6 || (frame[0] & 0xFF) != 0xFF || (frame[1] & 0xFF) != 0x55) {
             return -1;
         }
-        return frame[4] & 0xFF;
+        int major=frame[3]&255, cmd=frame[4]&255;
+        if (major==0x34) return 0x3400|cmd;
+        if (major!=1) return -1;
+        if (cmd==0xe2 && frame.length>=9 && frame[5]==2) return 0xe200|(frame[6]&255);
+        return cmd;
     }
 
     private static boolean isNavigationStop(byte[] frame) {
@@ -82,6 +89,9 @@ final class LatestFrameQueue {
 
     private static boolean isReplaceableNavigationCommand(int command) {
         switch (command) {
+            case 0x3431: // route strip
+            case 0x3434: // one pending short notice
+            case 0xe200: case 0xe201: case 0xe202:
             case 0x00: // turn and segment distance
             case 0x01: // speed limit
             case 0x02: // remaining route information

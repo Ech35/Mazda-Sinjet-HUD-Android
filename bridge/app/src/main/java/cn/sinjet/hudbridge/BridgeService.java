@@ -6,6 +6,10 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
 import android.content.ComponentName;
+import android.bluetooth.BluetoothAdapter;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.IntentFilter;
 import android.content.Intent;
 import android.os.Build;
 import android.os.IBinder;
@@ -16,15 +20,42 @@ public final class BridgeService extends Service implements
 
     static final String ACTION_RELOAD = "cn.sinjet.hudbridge.RELOAD";
     static final String ACTION_STOP = "cn.sinjet.hudbridge.STOP";
+    static final String ACTION_RECONNECT="cn.sinjet.hudbridge.RECONNECT";
+    static final String ACTION_FORGET="cn.sinjet.hudbridge.FORGET";
+    private final BroadcastReceiver bluetooth=new BroadcastReceiver(){
+        @Override public void onReceive(Context context,Intent intent){
+            if(stopping || !BluetoothAdapter.ACTION_STATE_CHANGED.equals(intent.getAction()))return;
+            int state=intent.getIntExtra(BluetoothAdapter.EXTRA_STATE,-1);
+            if(state==BluetoothAdapter.STATE_ON || state==BluetoothAdapter.STATE_OFF)
+                ble.adapterChanged(state==BluetoothAdapter.STATE_ON);
+        }
+    };
     static final String ACTION_SCAN_NOW = "cn.sinjet.hudbridge.SCAN_NOW";
     private static final String CHANNEL_ID = "hud_bridge_service";
     private static final int NOTIFICATION_ID = 2109;
     private static volatile boolean running;
+    static volatile String routeSummary="等待全程数据", linkSummary="等待高德导航";
+    private static volatile int infoCount,trafficCount,laneCount,updateCount;
+    static void recordBroadcast(int type){
+        switch(type){
+            case 10001:infoCount++;break;
+            case 13011:trafficCount++;break;
+            case 13012:laneCount++;break;
+            case 12103:updateCount++;break;
+            default:break;
+        }
+    }
+    static String snapshot(){
+        return "马自达 HUD 2.0.2a · 本次服务\n"+(running?linkSummary:"后台已停止")+"\n"+routeSummary+
+                "\n导航 10001   "+infoCount+"\n路况 13011   "+trafficCount+
+                "\n车道 13012   "+laneCount+"\n重算 12103   "+updateCount;
+    }
+    private boolean stopping;
     private BleHudClient ble;
     private HudProtocol hud;
     private AmapAutoReceiver amap;
     private boolean navigating;
-    private String bleState = "等待导航广播";
+    private String bleState = "等待高德导航";
     private String amapState = "等待高德车机版导航";
     private String lastGuidance = "";
 
@@ -34,16 +65,30 @@ public final class BridgeService extends Service implements
         running = !BridgePrefs.get(this).getBoolean(BridgePrefs.KEY_MANUAL_STOP, false);
         requestTileRefresh();
         createNotificationChannel();
-        startForeground(NOTIFICATION_ID, buildNotification());
+        try{
+            startForeground(NOTIFICATION_ID,buildNotification());
+        }catch(SecurityException e){
+            running=false;
+            BridgeLog.e(this,"Cannot start foreground bridge; check nearby device permission",e);
+            stopSelf();
+            return;
+        }
+        linkSummary=bleState;
+        routeSummary="等待全程数据";
+        infoCount=trafficCount=laneCount=updateCount=0;
         ble = new BleHudClient(this, this);
         hud = new HudProtocol(ble);
         amap = new AmapAutoReceiver(this, hud, this);
         amap.start();
-        BridgeLog.i(this, "Bridge service created; waiting for valid AMap broadcast");
+        IntentFilter filter=new IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED);
+        if(Build.VERSION.SDK_INT>=33)registerReceiver(bluetooth,filter,Context.RECEIVER_EXPORTED);
+        else registerReceiver(bluetooth,filter);
+        BridgeLog.i(this,"Bridge service created 2.0.2a");
     }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        if(ble==null){stopSelf(startId);return START_NOT_STICKY;}
         String action = intent == null ? null : intent.getAction();
         if (ACTION_STOP.equals(action)) {
             stopManually(startId);
@@ -55,10 +100,18 @@ public final class BridgeService extends Service implements
             stopSelf(startId);
             return START_NOT_STICKY;
         }
+        if(stopping){
+            stopping=false;
+            ble.cancelDrain();
+            amap.start();
+        }
         running = true;
         requestTileRefresh();
-        if (ACTION_RELOAD.equals(action)) updateNotification();
-        if (ACTION_SCAN_NOW.equals(action)) ble.scanNow();
+        if (ACTION_RELOAD.equals(action)) {amap.reload();updateNotification();}
+        if(ACTION_FORGET.equals(action)){ble.forget();amap.reload();}
+        else if(ACTION_SCAN_NOW.equals(action))ble.scanNow();
+        else if(ACTION_RECONNECT.equals(action))ble.reconnect();
+        else ble.start();
         return START_STICKY;
     }
 
@@ -69,21 +122,27 @@ public final class BridgeService extends Service implements
         running = false;
         requestTileRefresh();
         BridgeLog.i(this, "Bridge service stopped manually");
-        if (amap != null) amap.stop();
-        if (ble != null) {
-            if (ble.isReady() && hud != null) hud.clearNavigation();
+        stopping=true;
+        amap.endSession();
+        amap.stop();
+        navigating=false;
+        // Allow the queued clears to reach GATT, including navigation stop.
+        ble.drainThen(()->{
+            if(!stopping)return;
             ble.stop();
-        }
-        navigating = false;
-        removeForegroundNotification();
-        stopSelf(startId);
+            removeForegroundNotification();
+            stopSelf(startId);
+        });
     }
 
     @Override
     public void onDestroy() {
         running = false;
+        stopping=false;
+        refreshHandler.removeCallbacksAndMessages(null);
         requestTileRefresh();
         if (amap != null) amap.stop();
+        if(ble!=null)unregisterReceiver(bluetooth);
         if (ble != null) ble.stop();
         removeForegroundNotification();
         super.onDestroy();
@@ -113,7 +172,8 @@ public final class BridgeService extends Service implements
     }
 
     @Override public void onBleState(String state) {
-        bleState = state;
+        linkSummary=bleState=state;
+        if(!ble.isReady() && amap!=null)amap.onTransportLost();
         updateNotification();
     }
 
@@ -123,16 +183,13 @@ public final class BridgeService extends Service implements
         updateNotification();
     }
 
-    @Override public void onAmapScanTrigger(int type, int state) {
-        amapState = type == 10019
-                ? "高德导航状态 " + state
-                : type == 13012 ? "已收到高德车道数据" : "已收到高德诱导数据";
-        ble.scanFromAmap(type, state);
-        updateNotification();
+    @Override public void onGuidanceSample(){
+        ble.noteGuidance();
     }
 
     @Override public void onNavigationState(boolean value) {
         navigating = value;
+        ble.setGuidanceActive(value);
         if (!value) {
             lastGuidance = "";
             amapState = "等待高德车机版导航";
@@ -183,7 +240,7 @@ public final class BridgeService extends Service implements
             }
         } else {
             title = "马自达HUD · " + notificationState(bleState);
-            text = bleState + " · 有效导航广播触发扫描";
+            text = bleState;
         }
         Notification.Builder builder = Build.VERSION.SDK_INT >= 26
                 ? new Notification.Builder(this, CHANNEL_ID)
@@ -208,8 +265,6 @@ public final class BridgeService extends Service implements
 
     private static String notificationState(String state) {
         if (state == null || state.isEmpty()) return "准备中";
-        if ("等待导航广播".equals(state)) return "等待导航";
-        if (state.contains("等待新导航广播")) return "等待导航";
         if (state.contains("缺少") || state.contains("未开启")
                 || state.contains("失败") || state.contains("错误") || state.contains("无法")) {
             return "需要处理";
@@ -247,9 +302,19 @@ public final class BridgeService extends Service implements
         return (to < 0 ? value.substring(from) : value.substring(from, to)).trim();
     }
 
+    private final android.os.Handler refreshHandler=new android.os.Handler(android.os.Looper.getMainLooper());
+    private boolean refreshPending;
     private void updateNotification() {
+        if(!running || refreshPending)return;
+        // A navigation update can change three fields synchronously. Publish once.
+        refreshPending=true;
+        refreshHandler.postDelayed(this::publishNotification,200);
+    }
+
+    private void publishNotification() {
+        refreshPending=false;
         NotificationManager manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-        if (manager != null) manager.notify(NOTIFICATION_ID, buildNotification());
+        if (running && manager != null) manager.notify(NOTIFICATION_ID, buildNotification());
     }
 
     private void removeForegroundNotification() {

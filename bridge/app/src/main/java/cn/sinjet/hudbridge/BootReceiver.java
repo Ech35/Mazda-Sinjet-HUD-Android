@@ -12,6 +12,10 @@ public final class BootReceiver extends BroadcastReceiver {
         if (!Intent.ACTION_BOOT_COMPLETED.equals(action) && !Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) return;
         if (!BridgePrefs.get(context).getBoolean(BridgePrefs.KEY_BOOT, true)) return;
         if (BridgePrefs.get(context).getBoolean(BridgePrefs.KEY_MANUAL_STOP, false)) return;
+        // A package replacement can arrive before the first runtime permission grant.
+        if(Build.VERSION.SDK_INT>=31 && (context.checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT)!=android.content.pm.PackageManager.PERMISSION_GRANTED
+                || context.checkSelfPermission(android.Manifest.permission.BLUETOOTH_SCAN)!=android.content.pm.PackageManager.PERMISSION_GRANTED))return;
+        if(Build.VERSION.SDK_INT<31 && context.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)!=android.content.pm.PackageManager.PERMISSION_GRANTED)return;
         Intent service = new Intent(context, BridgeService.class);
         try {
             if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(service);
